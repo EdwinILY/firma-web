@@ -133,14 +133,14 @@ const MODAL_STYLES = `
   }
 
   .stamp-qr-mock {
-    width: 34px;
-    height: 34px;
+    width: 26px;
+    height: 26px;
     flex-shrink: 0;
     border: 1px solid #1e3a8a;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 2px;
-    padding: 3px;
+    gap: 1.5px;
+    padding: 2px;
     background: #fff;
   }
 
@@ -154,15 +154,15 @@ const MODAL_STYLES = `
   }
 
   .stamp-text {
-    font-size: 9px;
-    line-height: 1.2;
+    font-size: 7.5px;
+    line-height: 1.15;
     color: #0f172a;
     overflow: hidden;
   }
 
   .stamp-text strong {
     display: block;
-    font-size: 10px;
+    font-size: 8.5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -199,8 +199,8 @@ export class FirmaSignModalElement extends BaseElement {
 
   private xRatio = 0.58;
   private yRatio = 0.78;
-  private stampWidth = 196;
-  private stampHeight = 62;
+  private stampWidth = 148;
+  private stampHeight = 44;
   private pagePdfWidth = 595;
   private pagePdfHeight = 842;
 
@@ -410,12 +410,8 @@ export class FirmaSignModalElement extends BaseElement {
 
   private updateStampPreviewText(): void {
     const nameEl = this.shadowRoot?.querySelector<HTMLElement>('#stamp-cn');
-    const dateEl = this.shadowRoot?.querySelector<HTMLElement>('#stamp-date');
     if (nameEl) {
       nameEl.textContent = this.certInfo?.subject.commonName ?? 'Vista previa de firma';
-    }
-    if (dateEl) {
-      dateEl.textContent = new Date().toLocaleDateString();
     }
   }
 
@@ -575,7 +571,6 @@ export class FirmaSignModalElement extends BaseElement {
                     <strong id="stamp-cn">${escapeHtml(
                       this.certInfo?.subject.commonName ?? 'Vista previa de firma'
                     )}</strong>
-                    <span id="stamp-date">${new Date().toLocaleDateString()}</span>
                   </div>
                 </div>
               </div>

@@ -48,13 +48,6 @@ function formatPdfDate(date: Date): string {
   return `D:${y}${m}${d}${h}${min}${s}Z`;
 }
 
-function formatReadableDate(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours()
-  )}:${pad(date.getMinutes())}`;
-}
-
 function asciiIndexOf(
   haystack: Uint8Array,
   needle: string,
@@ -103,16 +96,15 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
 async function drawVisualStamp(
   pdfDoc: PDFDocument,
   cert: CertificateInfo,
-  stamp: SignatureStampOptions,
-  signingTime: Date
+  stamp: SignatureStampOptions
 ): Promise<{ pageIndex: number; rect: [number, number, number, number] }> {
   const pages = pdfDoc.getPages();
   const pageIndex = Math.max(0, Math.min(pages.length - 1, stamp.page - 1));
   const page = pages[pageIndex];
   const { width: pageW, height: pageH } = page.getSize();
 
-  const boxW = stamp.width ?? 196;
-  const boxH = stamp.height ?? 62;
+  const boxW = stamp.width ?? 148;
+  const boxH = stamp.height ?? 44;
 
   const rawX = stamp.xRatio * pageW;
   const rawYFromTop = stamp.yRatio * pageH;
@@ -131,14 +123,16 @@ async function drawVisualStamp(
     opacity: 0.94
   });
 
-  let textStartX = x + 6;
+  const reason = stamp.reason?.trim() || undefined;
+  const location = stamp.location?.trim() || undefined;
+
+  let textStartX = x + 5;
   if (stamp.showQr !== false) {
-    const qrSize = Math.min(boxH - 8, 52);
+    const qrSize = Math.min(boxH - 6, 36);
     const qrPayload = [
       `Firmado por: ${cert.subject.commonName}`,
-      cert.subject.identification ? `ID: ${cert.subject.identification}` : null,
-      `Fecha: ${signingTime.toISOString()}`,
-      stamp.reason ? `Razon: ${stamp.reason}` : null
+      reason ? `Razon: ${reason}` : null,
+      location ? `Ubicacion: ${location}` : null
     ]
       .filter(Boolean)
       .join('\n');
@@ -151,67 +145,58 @@ async function drawVisualStamp(
     const base64 = dataUrl.split(',')[1] ?? '';
     const qrImage = await pdfDoc.embedPng(base64ToUint8(base64));
     page.drawImage(qrImage, {
-      x: x + 4,
+      x: x + 3,
       y: y + (boxH - qrSize) / 2,
       width: qrSize,
       height: qrSize
     });
-    textStartX = x + qrSize + 8;
+    textStartX = x + qrSize + 6;
   }
 
   const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
   const availW = x + boxW - textStartX - 4;
-  const approxMaxChars = Math.max(16, Math.floor(availW / 3.9));
+  const approxMaxChars = Math.max(14, Math.floor(availW / 3.4));
 
-  let cursorY = y + boxH - 11;
+  let cursorY = y + boxH - 10;
   page.drawText('Firmado electrónicamente por:', {
     x: textStartX,
     y: cursorY,
-    size: 6,
+    size: 5.2,
     font: fontRegular,
     color: rgb(0.32, 0.38, 0.48)
   });
 
-  cursorY -= 9;
+  cursorY -= 8;
   const nameLines = wrapText(cert.subject.commonName, approxMaxChars, 2);
   for (const line of nameLines) {
     page.drawText(line, {
       x: textStartX,
       y: cursorY,
-      size: 7.2,
+      size: 6.4,
       font: fontBold,
       color: rgb(0.06, 0.12, 0.28)
-    });
-    cursorY -= 8.5;
-  }
-
-  if (cert.subject.identification) {
-    page.drawText(`ID: ${cert.subject.identification}`, {
-      x: textStartX,
-      y: cursorY,
-      size: 5.8,
-      font: fontRegular,
-      color: rgb(0.25, 0.3, 0.38)
     });
     cursorY -= 7.5;
   }
 
-  page.drawText(`Fecha: ${formatReadableDate(signingTime)}`, {
-    x: textStartX,
-    y: cursorY,
-    size: 5.6,
-    font: fontRegular,
-    color: rgb(0.25, 0.3, 0.38)
-  });
-
-  if (stamp.reason && cursorY - 7 >= y + 4) {
-    cursorY -= 7;
-    page.drawText(stamp.reason.slice(0, approxMaxChars), {
+  if (reason && cursorY >= y + 4) {
+    page.drawText(reason.slice(0, approxMaxChars), {
       x: textStartX,
       y: cursorY,
-      size: 5.4,
+      size: 5,
+      font: fontRegular,
+      color: rgb(0.35, 0.4, 0.48)
+    });
+    cursorY -= 6.5;
+  }
+
+  if (location && cursorY >= y + 4) {
+    page.drawText(location.slice(0, approxMaxChars), {
+      x: textStartX,
+      y: cursorY,
+      size: 5,
       font: fontRegular,
       color: rgb(0.35, 0.4, 0.48)
     });
@@ -236,7 +221,7 @@ export async function signPdf(
   let widgetRect: [number, number, number, number] = [0, 0, 0, 0];
 
   if (options.stamp) {
-    const stamped = await drawVisualStamp(pdfDoc, certInfo, options.stamp, signingTime);
+    const stamped = await drawVisualStamp(pdfDoc, certInfo, options.stamp);
     targetPageIndex = stamped.pageIndex;
     widgetRect = stamped.rect;
   }
@@ -262,11 +247,13 @@ export async function signPdf(
   sigDict.set(PDFName.of('Contents'), contentsHex);
   sigDict.set(PDFName.of('M'), PDFString.of(formatPdfDate(signingTime)));
   sigDict.set(PDFName.of('Name'), PDFString.of(certInfo.subject.commonName));
-  if (options.stamp?.reason) {
-    sigDict.set(PDFName.of('Reason'), PDFString.of(options.stamp.reason));
+  const reason = options.stamp?.reason?.trim();
+  const location = options.stamp?.location?.trim();
+  if (reason) {
+    sigDict.set(PDFName.of('Reason'), PDFString.of(reason));
   }
-  if (options.stamp?.location) {
-    sigDict.set(PDFName.of('Location'), PDFString.of(options.stamp.location));
+  if (location) {
+    sigDict.set(PDFName.of('Location'), PDFString.of(location));
   }
 
   const sigRef = context.register(sigDict);

@@ -90,8 +90,8 @@ export class FirmaPdfValidatorElement extends BaseElement {
             <div class="kv-item"><span>Fecha de firma</span><strong>${
               sig.signingTime ? sig.signingTime.toLocaleString() : 'No registrada'
             }</strong></div>
-            <div class="kv-item"><span>Razón</span><strong>${escapeHtml(sig.reason ?? '-')}</strong></div>
-            <div class="kv-item"><span>Ubicación</span><strong>${escapeHtml(sig.location ?? '-')}</strong></div>
+            <div class="kv-item"><span>Razón</span><strong>${escapeHtml(sig.reason ?? '')}</strong></div>
+            <div class="kv-item"><span>Ubicación</span><strong>${escapeHtml(sig.location ?? '')}</strong></div>
           </div>
           ${sig.certificate ? renderCertSummaryHtml(sig.certificate) : ''}
           ${

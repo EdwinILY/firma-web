@@ -49,9 +49,9 @@ export interface SignatureStampOptions {
   xRatio: number;
   /** Coordenada Y normalizada (0..1) desde el borde superior de la página. */
   yRatio: number;
-  /** Ancho de la estampa en puntos PDF (por defecto ~190). */
+  /** Ancho de la estampa en puntos PDF (por defecto ~148). */
   width?: number;
-  /** Alto de la estampa en puntos PDF (por defecto ~64). */
+  /** Alto de la estampa en puntos PDF (por defecto ~44). */
   height?: number;
   /** Razón de la firma (ej. "Aprobación", "Firma electrónica"). */
   reason?: string;
