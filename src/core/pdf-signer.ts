@@ -103,15 +103,15 @@ async function drawVisualStamp(
   const page = pages[pageIndex];
   const { width: pageW, height: pageH } = page.getSize();
 
-  const boxW = stamp.width ?? 148;
-  const boxH = stamp.height ?? 44;
+  const boxW = stamp.width ?? 115;
+  const boxH = stamp.height ?? 32;
 
   const rawX = stamp.xRatio * pageW;
   const rawYFromTop = stamp.yRatio * pageH;
   const x = Math.max(0, Math.min(pageW - boxW, rawX));
   const y = Math.max(0, Math.min(pageH - boxH, pageH - rawYFromTop - boxH));
 
-  // Fondo y borde de la estampa visual
+  // Fondo y borde compacto de la estampa visual
   page.drawRectangle({
     x,
     y,
@@ -119,27 +119,18 @@ async function drawVisualStamp(
     height: boxH,
     color: rgb(0.98, 0.99, 1),
     borderColor: rgb(0.12, 0.25, 0.55),
-    borderWidth: 0.8,
+    borderWidth: 0.6,
     opacity: 0.94
   });
 
-  const reason = stamp.reason?.trim() || undefined;
-  const location = stamp.location?.trim() || undefined;
-
-  let textStartX = x + 5;
+  let textStartX = x + 4;
   if (stamp.showQr !== false) {
-    const qrSize = Math.min(boxH - 6, 36);
-    const qrPayload = [
-      `Firmado por: ${cert.subject.commonName}`,
-      reason ? `Razon: ${reason}` : null,
-      location ? `Ubicacion: ${location}` : null
-    ]
-      .filter(Boolean)
-      .join('\n');
+    const qrSize = Math.min(boxH - 6, 26);
+    const qrPayload = cert.subject.commonName;
 
     const dataUrl = await QRCode.toDataURL(qrPayload, {
       margin: 1,
-      width: 160,
+      width: 128,
       errorCorrectionLevel: 'M'
     });
     const base64 = dataUrl.split(',')[1] ?? '';
@@ -153,53 +144,24 @@ async function drawVisualStamp(
     textStartX = x + qrSize + 6;
   }
 
-  const fontRegular = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
 
-  const availW = x + boxW - textStartX - 4;
-  const approxMaxChars = Math.max(14, Math.floor(availW / 3.4));
-
-  let cursorY = y + boxH - 10;
-  page.drawText('Firmado electrónicamente por:', {
-    x: textStartX,
-    y: cursorY,
-    size: 5.2,
-    font: fontRegular,
-    color: rgb(0.32, 0.38, 0.48)
-  });
-
-  cursorY -= 8;
+  const availW = x + boxW - textStartX - 3;
+  const approxMaxChars = Math.max(12, Math.floor(availW / 3.2));
   const nameLines = wrapText(cert.subject.commonName, approxMaxChars, 2);
+  const lineHeight = 7;
+  const totalTextHeight = nameLines.length * lineHeight;
+  let cursorY = y + (boxH + totalTextHeight) / 2 - 5.5;
+
   for (const line of nameLines) {
     page.drawText(line, {
       x: textStartX,
       y: cursorY,
-      size: 6.4,
+      size: 5.8,
       font: fontBold,
       color: rgb(0.06, 0.12, 0.28)
     });
-    cursorY -= 7.5;
-  }
-
-  if (reason && cursorY >= y + 4) {
-    page.drawText(reason.slice(0, approxMaxChars), {
-      x: textStartX,
-      y: cursorY,
-      size: 5,
-      font: fontRegular,
-      color: rgb(0.35, 0.4, 0.48)
-    });
-    cursorY -= 6.5;
-  }
-
-  if (location && cursorY >= y + 4) {
-    page.drawText(location.slice(0, approxMaxChars), {
-      x: textStartX,
-      y: cursorY,
-      size: 5,
-      font: fontRegular,
-      color: rgb(0.35, 0.4, 0.48)
-    });
+    cursorY -= lineHeight;
   }
 
   return { pageIndex, rect: [x, y, x + boxW, y + boxH] };

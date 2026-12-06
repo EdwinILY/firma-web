@@ -133,8 +133,8 @@ const MODAL_STYLES = `
   }
 
   .stamp-qr-mock {
-    width: 26px;
-    height: 26px;
+    width: 20px;
+    height: 20px;
     flex-shrink: 0;
     border: 1px solid #1e3a8a;
     display: grid;
@@ -162,7 +162,8 @@ const MODAL_STYLES = `
 
   .stamp-text strong {
     display: block;
-    font-size: 8.5px;
+    font-size: 7.5px;
+    line-height: 1.15;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -199,8 +200,8 @@ export class FirmaSignModalElement extends BaseElement {
 
   private xRatio = 0.58;
   private yRatio = 0.78;
-  private stampWidth = 148;
-  private stampHeight = 44;
+  private stampWidth = 115;
+  private stampHeight = 32;
   private pagePdfWidth = 595;
   private pagePdfHeight = 842;
 
@@ -567,9 +568,8 @@ export class FirmaSignModalElement extends BaseElement {
                     <span></span><span></span><span></span>
                   </div>
                   <div class="stamp-text">
-                    <span>Firmado electrónicamente por:</span>
                     <strong id="stamp-cn">${escapeHtml(
-                      this.certInfo?.subject.commonName ?? 'Vista previa de firma'
+                      this.certInfo?.subject.commonName ?? 'Vista previa'
                     )}</strong>
                   </div>
                 </div>
