@@ -1,6 +1,6 @@
 {
   "name": "firma-web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Librería agnóstica (Angular/React/Web) para firma electrónica PDF con .p12/.pfx, estampa visual con QR y validación.",
   "main": "./dist/firma-web.umd.cjs",
