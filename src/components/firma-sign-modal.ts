@@ -94,7 +94,7 @@ const MODAL_STYLES = `
     padding: 12px;
     display: flex;
     flex-direction: column;
-    align-items: center;
+    align-items: flex-start;
     min-height: 420px;
     overflow: auto;
   }
@@ -102,6 +102,7 @@ const MODAL_STYLES = `
   .canvas-stage {
     position: relative;
     display: inline-block;
+    margin: 0 auto;
     box-shadow: 0 4px 16px rgba(15, 23, 42, 0.18);
     background: #fff;
     user-select: none;
@@ -110,8 +111,7 @@ const MODAL_STYLES = `
 
   .canvas-stage canvas {
     display: block;
-    max-width: 100%;
-    height: auto;
+    max-width: none;
   }
 
   .stamp-preview {
@@ -154,9 +154,10 @@ const MODAL_STYLES = `
   }
 
   .stamp-text {
+    font-family: 'Times New Roman', Times, serif;
     font-size: 7.5px;
     line-height: 1.15;
-    color: #0f172a;
+    color: #000000;
     overflow: hidden;
   }
 
@@ -164,9 +165,7 @@ const MODAL_STYLES = `
     display: block;
     font-size: 7.5px;
     line-height: 1.15;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    word-break: break-word;
   }
 
   .toolbar {
@@ -197,6 +196,7 @@ export class FirmaSignModalElement extends BaseElement {
   private pdfDocProxy: pdfjsLib.PDFDocumentProxy | null = null;
   private currentPage = 1;
   private totalPages = 0;
+  private zoom = 1;
 
   private xRatio = 0.58;
   private yRatio = 0.78;
@@ -358,7 +358,7 @@ export class FirmaSignModalElement extends BaseElement {
     this.pagePdfWidth = unscaled.width;
     this.pagePdfHeight = unscaled.height;
 
-    const targetWidth = 520;
+    const targetWidth = 520 * this.zoom;
     const scale = targetWidth / unscaled.width;
     const viewport = page.getViewport({ scale });
 
@@ -368,6 +368,9 @@ export class FirmaSignModalElement extends BaseElement {
     const pageInfo = this.shadowRoot.querySelector<HTMLElement>('#page-info');
     const prevBtn = this.shadowRoot.querySelector<HTMLButtonElement>('#btn-prev');
     const nextBtn = this.shadowRoot.querySelector<HTMLButtonElement>('#btn-next');
+    const zoomOutBtn = this.shadowRoot.querySelector<HTMLButtonElement>('#btn-zoom-out');
+    const zoomInBtn = this.shadowRoot.querySelector<HTMLButtonElement>('#btn-zoom-in');
+    const zoomResetBtn = this.shadowRoot.querySelector<HTMLButtonElement>('#btn-zoom-reset');
 
     if (!canvas || !stage) return;
     canvas.width = Math.round(viewport.width);
@@ -383,8 +386,21 @@ export class FirmaSignModalElement extends BaseElement {
     if (pageInfo) pageInfo.textContent = `Página ${this.currentPage} de ${this.totalPages}`;
     if (prevBtn) prevBtn.disabled = this.currentPage <= 1;
     if (nextBtn) nextBtn.disabled = this.currentPage >= this.totalPages;
+    if (zoomOutBtn) zoomOutBtn.disabled = this.zoom <= 0.5;
+    if (zoomInBtn) zoomInBtn.disabled = this.zoom >= 2.5;
+    if (zoomResetBtn) {
+      zoomResetBtn.disabled = false;
+      zoomResetBtn.textContent = `${Math.round(this.zoom * 100)}%`;
+    }
 
     this.positionStampOverlay();
+  }
+
+  private async setZoom(nextZoom: number): Promise<void> {
+    const clamped = Math.max(0.5, Math.min(2.5, Math.round(nextZoom * 100) / 100));
+    if (clamped === this.zoom) return;
+    this.zoom = clamped;
+    await this.renderPdfPage();
   }
 
   private positionStampOverlay(): void {
@@ -407,6 +423,17 @@ export class FirmaSignModalElement extends BaseElement {
     stampEl.style.height = `${hPx}px`;
     stampEl.style.left = `${left}px`;
     stampEl.style.top = `${top}px`;
+
+    const qrMock = stampEl.querySelector<HTMLElement>('.stamp-qr-mock');
+    const stampCn = stampEl.querySelector<HTMLElement>('#stamp-cn');
+    if (qrMock) {
+      const qrPx = Math.max(12, Math.round(hPx * 0.78));
+      qrMock.style.width = `${qrPx}px`;
+      qrMock.style.height = `${qrPx}px`;
+    }
+    if (stampCn) {
+      stampCn.style.fontSize = `${Math.max(5.5, 6.5 * this.zoom).toFixed(1)}px`;
+    }
   }
 
   private updateStampPreviewText(): void {
@@ -550,8 +577,13 @@ export class FirmaSignModalElement extends BaseElement {
                   <span id="page-info" style="font-size:0.85rem;font-weight:600;">Sin PDF</span>
                   <button id="btn-next" class="btn btn-secondary" type="button" disabled>Siguiente</button>
                 </div>
+                <div class="row">
+                  <button id="btn-zoom-out" class="btn btn-secondary" type="button" disabled title="Alejar">-</button>
+                  <button id="btn-zoom-reset" class="btn btn-secondary" type="button" disabled title="Restablecer zoom">100%</button>
+                  <button id="btn-zoom-in" class="btn btn-secondary" type="button" disabled title="Acercar">+</button>
+                </div>
                 <span style="font-size:0.78rem;color:var(--firma-muted);">
-                  Arrastra o haz clic en la página para ubicar la estampa
+                  Arrastra o haz clic en la página para ubicar la estampa (Ctrl+rueda para zoom)
                 </span>
               </div>
 
@@ -624,6 +656,26 @@ export class FirmaSignModalElement extends BaseElement {
         await this.renderPdfPage();
       }
     });
+
+    s.querySelector('#btn-zoom-out')?.addEventListener('click', () => {
+      void this.setZoom(this.zoom - 0.25);
+    });
+    s.querySelector('#btn-zoom-in')?.addEventListener('click', () => {
+      void this.setZoom(this.zoom + 0.25);
+    });
+    s.querySelector('#btn-zoom-reset')?.addEventListener('click', () => {
+      void this.setZoom(1);
+    });
+    s.querySelector<HTMLElement>('.preview-box')?.addEventListener(
+      'wheel',
+      (e) => {
+        if (!e.ctrlKey || !this.pdfDocProxy) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.25 : -0.25;
+        void this.setZoom(this.zoom + delta);
+      },
+      { passive: false }
+    );
 
     s.querySelector('#btn-sign')?.addEventListener('click', () => void this.handleSign());
     s.querySelector('#btn-download')?.addEventListener('click', () =>

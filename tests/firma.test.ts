@@ -125,6 +125,8 @@ describe('firma-web core', () => {
 
     const signatures = await validatePdfSignatures(tampered);
     expect(signatures).toHaveLength(1);
+    expect(signatures[0].reason).toBe('');
+    expect(signatures[0].location).toBe('');
     expect(signatures[0].integrityValid).toBe(false);
     expect(signatures[0].valid).toBe(false);
   });

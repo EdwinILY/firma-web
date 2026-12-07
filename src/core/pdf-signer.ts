@@ -37,6 +37,22 @@ function bytesToHex(bytes: Uint8Array): string {
   return hex;
 }
 
+function formatLocalIsoDate(date: Date): string {
+  const pad = (n: number, len = 2) => String(n).padStart(len, '0');
+  const y = date.getFullYear();
+  const m = pad(date.getMonth() + 1);
+  const d = pad(date.getDate());
+  const h = pad(date.getHours());
+  const min = pad(date.getMinutes());
+  const s = pad(date.getSeconds());
+  const ms = pad(date.getMilliseconds(), 3);
+  const offsetMin = -date.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const absMin = Math.abs(offsetMin);
+  const offH = pad(Math.floor(absMin / 60));
+  const offM = pad(absMin % 60);
+  return `${y}-${m}-${d}T${h}:${min}:${s}.${ms}${sign}${offH}:${offM}`;
+}
 function formatPdfDate(date: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   const y = date.getUTCFullYear();
@@ -72,21 +88,33 @@ function writeAscii(target: Uint8Array, offset: number, text: string): void {
   }
 }
 
-function wrapText(text: string, maxChars: number, maxLines: number): string[] {
+function wrapTextByWidth(
+  text: string,
+  font: Awaited<ReturnType<PDFDocument['embedFont']>>,
+  fontSize: number,
+  maxWidth: number,
+  maxLines: number
+): string[] {
   const words = text.trim().split(/\s+/);
   const lines: string[] = [];
   let current = '';
+
   for (const word of words) {
-    if (!current) {
-      current = word;
-    } else if (current.length + 1 + word.length <= maxChars) {
-      current += ' ' + word;
+    const candidate = current ? `${current} ${word}` : word;
+    if (font.widthOfTextAtSize(candidate, fontSize) <= maxWidth) {
+      current = candidate;
     } else {
-      lines.push(current);
+      if (current) {
+        lines.push(current);
+        if (lines.length >= maxLines) {
+          current = '';
+          break;
+        }
+      }
       current = word;
-      if (lines.length >= maxLines) break;
     }
   }
+
   if (current && lines.length < maxLines) {
     lines.push(current);
   }
@@ -96,7 +124,8 @@ function wrapText(text: string, maxChars: number, maxLines: number): string[] {
 async function drawVisualStamp(
   pdfDoc: PDFDocument,
   cert: CertificateInfo,
-  stamp: SignatureStampOptions
+  stamp: SignatureStampOptions,
+  signingTime: Date
 ): Promise<{ pageIndex: number; rect: [number, number, number, number] }> {
   const pages = pdfDoc.getPages();
   const pageIndex = Math.max(0, Math.min(pages.length - 1, stamp.page - 1));
@@ -111,55 +140,50 @@ async function drawVisualStamp(
   const x = Math.max(0, Math.min(pageW - boxW, rawX));
   const y = Math.max(0, Math.min(pageH - boxH, pageH - rawYFromTop - boxH));
 
-  // Fondo y borde compacto de la estampa visual
-  page.drawRectangle({
-    x,
-    y,
-    width: boxW,
-    height: boxH,
-    color: rgb(0.98, 0.99, 1),
-    borderColor: rgb(0.12, 0.25, 0.55),
-    borderWidth: 0.6,
-    opacity: 0.94
-  });
+  const reason = stamp.reason?.trim() ?? '';
+  const location = stamp.location?.trim() ?? '';
 
-  let textStartX = x + 4;
+  let textStartX = x + 2;
   if (stamp.showQr !== false) {
-    const qrSize = Math.min(boxH - 6, 26);
-    const qrPayload = cert.subject.commonName;
+    const qrSize = Math.min(boxH - 2, 30);
+    const qrPayload = [
+      `FIRMADO POR: ${cert.subject.commonName}`,
+      `RAZON: ${reason}`,
+      `LOCALIZACION: ${location}`,
+      `FECHA: ${formatLocalIsoDate(signingTime)}`
+    ].join('\n');
 
     const dataUrl = await QRCode.toDataURL(qrPayload, {
       margin: 1,
-      width: 128,
+      width: 140,
       errorCorrectionLevel: 'M'
     });
     const base64 = dataUrl.split(',')[1] ?? '';
     const qrImage = await pdfDoc.embedPng(base64ToUint8(base64));
     page.drawImage(qrImage, {
-      x: x + 3,
+      x,
       y: y + (boxH - qrSize) / 2,
       width: qrSize,
       height: qrSize
     });
-    textStartX = x + qrSize + 6;
+    textStartX = x + qrSize + 5;
   }
 
-  const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-
-  const availW = x + boxW - textStartX - 3;
-  const approxMaxChars = Math.max(12, Math.floor(availW / 3.2));
-  const nameLines = wrapText(cert.subject.commonName, approxMaxChars, 2);
-  const lineHeight = 7;
+  const fontBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const fontSize = 6.2;
+  const availW = Math.max(40, x + boxW - textStartX - 2);
+  const nameLines = wrapTextByWidth(cert.subject.commonName, fontBold, fontSize, availW, 3);
+  const lineHeight = 7.4;
   const totalTextHeight = nameLines.length * lineHeight;
-  let cursorY = y + (boxH + totalTextHeight) / 2 - 5.5;
+  let cursorY = y + (boxH + totalTextHeight) / 2 - fontSize;
 
   for (const line of nameLines) {
     page.drawText(line, {
       x: textStartX,
       y: cursorY,
-      size: 5.8,
+      size: fontSize,
       font: fontBold,
-      color: rgb(0.06, 0.12, 0.28)
+      color: rgb(0, 0, 0)
     });
     cursorY -= lineHeight;
   }
@@ -183,7 +207,7 @@ export async function signPdf(
   let widgetRect: [number, number, number, number] = [0, 0, 0, 0];
 
   if (options.stamp) {
-    const stamped = await drawVisualStamp(pdfDoc, certInfo, options.stamp);
+    const stamped = await drawVisualStamp(pdfDoc, certInfo, options.stamp, signingTime);
     targetPageIndex = stamped.pageIndex;
     widgetRect = stamped.rect;
   }
@@ -209,14 +233,10 @@ export async function signPdf(
   sigDict.set(PDFName.of('Contents'), contentsHex);
   sigDict.set(PDFName.of('M'), PDFString.of(formatPdfDate(signingTime)));
   sigDict.set(PDFName.of('Name'), PDFString.of(certInfo.subject.commonName));
-  const reason = options.stamp?.reason?.trim();
-  const location = options.stamp?.location?.trim();
-  if (reason) {
-    sigDict.set(PDFName.of('Reason'), PDFString.of(reason));
-  }
-  if (location) {
-    sigDict.set(PDFName.of('Location'), PDFString.of(location));
-  }
+  const reason = options.stamp?.reason?.trim() ?? '';
+  const location = options.stamp?.location?.trim() ?? '';
+  sigDict.set(PDFName.of('Reason'), PDFString.of(reason));
+  sigDict.set(PDFName.of('Location'), PDFString.of(location));
 
   const sigRef = context.register(sigDict);
 
